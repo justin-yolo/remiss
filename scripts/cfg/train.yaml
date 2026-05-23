@@ -25,16 +25,16 @@ optimizer:
 scheduler:
   name: multistep
   unit: iteration
-  milestones: [40000, 53333]
+  milestones: [60000, 80000]
   gamma: 0.1
 
 train:
-  epochs: 200
-  max_iterations: 60000
+  epochs: 240
+  max_iterations: 90000
   grad_clip_norm: 1.0
   log_interval: 20
   eval_every_epochs: 1
-  eval_every_iterations: null
+  eval_every_iterations: 1000
 
 checkpoint:
   dir: checkpoints

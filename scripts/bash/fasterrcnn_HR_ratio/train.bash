@@ -13,7 +13,7 @@ TRAIN_CFG="scripts/bash/cfg/fasterrcnn_train.yaml"
 DEVICE="${DEVICE:-cuda:0 cuda:1}"
 MODE="${MODE:-90K}"
 
-mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/HR-R0125"
+mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0125"
 
 uv run scripts/train.py \
   --config "$TRAIN_CFG" \

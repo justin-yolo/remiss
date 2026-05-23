@@ -169,8 +169,6 @@ class ReplayIndex:
     replay_gt_ids: set[str] = field(default_factory=set)
     active_gt_counts: dict[int, int] = field(default_factory=dict)
     image_candidates: list[ReplayCandidate] = field(default_factory=list)
-    easy_sample_replacement: bool = False
-    easy_scores: dict[int, float] = field(default_factory=dict)
     summary: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -259,25 +257,12 @@ class HardReplayPlanner:
         replay_gt_ids: set[str] = set()
         active_gt_counts: dict[int, int] = {}
         image_candidates: list[ReplayCandidate] = []
-        easy_sample_replacement = _missbank_easy_sample_replacement(missbank)
-        easy_scores: dict[int, float] = {}
         priority_sum = 0.0
 
         score_threshold, iou_threshold = _missbank_thresholds(missbank)
         target_threshold = _missbank_target_threshold(missbank)
         for dataset_index, image_id in enumerate(image_ids):
             all_records = self._records_for_image(missbank=missbank, image_id=image_id)
-            if easy_sample_replacement:
-                easy_score = _image_easy_score(
-                    all_records,
-                    score_threshold=score_threshold,
-                    iou_threshold=iou_threshold,
-                    target_threshold=target_threshold,
-                    latest_mined_epoch=latest_mined_epoch,
-                )
-                if easy_score is not None:
-                    easy_scores[int(dataset_index)] = float(easy_score)
-
             records = self._select_records(
                 missbank=missbank,
                 image_id=image_id,
@@ -351,10 +336,6 @@ class HardReplayPlanner:
                 "latest_mined_epoch": latest_mined_epoch,
                 "replay_mean_image_weight": mean_image_weight,
                 "replay_mean_gt_priority": mean_gt_priority,
-                "easy_sample_replacement": bool(easy_sample_replacement),
-                "easy_drop_candidates": len(easy_scores),
-                "easy_score_mean": _mean(easy_scores.values()),
-                "easy_score_max": max(easy_scores.values(), default=0.0),
             }
         )
         summary.update(
@@ -371,8 +352,6 @@ class HardReplayPlanner:
             replay_gt_ids=replay_gt_ids,
             active_gt_counts=active_gt_counts,
             image_candidates=image_candidates,
-            easy_sample_replacement=bool(easy_sample_replacement),
-            easy_scores=easy_scores,
             summary=summary,
         )
 
@@ -536,117 +515,193 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
         self._last_summary = self._summary_with_slot_plan(replay_index)
 
     def __len__(self) -> int:
-        if self._easy_sample_replacement_active():
-            return int(math.ceil(self._rank_base_sample_count() / float(self.batch_size)))
-        base_count = max(1, self.batch_size - self._active_replay_slots())
-        return int(math.ceil(self._rank_base_sample_count() / float(base_count)))
+        base_count = self._rank_base_sample_count()
+        replay_count = self._planned_epoch_replay_count(base_count)
+        if replay_count <= 0:
+            return int(math.ceil(base_count / float(self.batch_size)))
+        return int(math.ceil((base_count + replay_count) / float(self.batch_size)))
 
     def __iter__(self):
         base_indices = self._build_base_indices()
-        replay_slots = self._active_replay_slots()
-        if replay_slots <= 0:
+        original_base_count = len(base_indices)
+        replay_budget_requested = self._epoch_replay_request(original_base_count)
+        replay_budget_planned = self._planned_epoch_replay_count(original_base_count)
+
+        if replay_budget_planned <= 0:
             for batch in _chunks(base_indices, self.batch_size):
                 yield batch
             if not self.base_only:
                 self._finalize_summary(
+                    original_base_samples=original_base_count,
                     total_base_samples=len(base_indices),
+                    replay_budget_requested=replay_budget_requested,
                     replay_samples=[],
+                    replay_counts_per_batch=[],
                 )
             return
 
-        base_count = self.batch_size - replay_slots
-        dropped_easy_scores: list[float] = []
-        replay_samples: list[int] = []
-
-        if self._easy_sample_replacement_active():
-            num_batches = int(math.ceil(len(base_indices) / float(self.batch_size)))
-            replay_schedule = self._build_replay_schedule(
-                self._replay_index.image_candidates,
-                total_samples=num_batches * replay_slots,
-                seed_offset=17,
-            )
-            target_base_samples = min(
-                len(base_indices),
-                max(0, num_batches * self.batch_size - len(replay_schedule)),
-            )
-            base_indices, dropped_easy_scores = self._drop_easy_base_indices(
-                base_indices,
-                keep_count=target_base_samples,
-            )
-
-            base_cursor = 0
-            replay_cursor = 0
-            for batch_number in range(1, num_batches + 1):
-                replay_slice = replay_schedule[replay_cursor : replay_cursor + replay_slots]
-                replay_cursor += len(replay_slice)
-                base_take = min(
-                    max(0, len(base_indices) - base_cursor),
-                    max(0, self.batch_size - len(replay_slice)),
-                )
-                base_batch = base_indices[base_cursor : base_cursor + base_take]
-                base_cursor += len(base_batch)
-                if not base_batch and not replay_slice:
-                    continue
-
-                replay_refs = [self._replay_sample_ref(sample) for sample in replay_slice]
-                batch = [*base_batch, *replay_refs]
-                random.Random(self.seed + self.epoch * 1009 + batch_number).shuffle(batch)
-                replay_samples.extend(replay_slice)
+        replay_schedule = self._build_replay_schedule(
+            self._replay_index.image_candidates,
+            total_samples=replay_budget_planned,
+            seed_offset=17,
+        )
+        if not replay_schedule:
+            for batch in _chunks(base_indices, self.batch_size):
                 yield batch
-        else:
-            num_batches = int(math.ceil(len(base_indices) / float(base_count)))
-            replay_schedule = self._build_replay_schedule(
-                self._replay_index.image_candidates,
-                total_samples=num_batches * replay_slots,
-                seed_offset=17,
+            self._finalize_summary(
+                original_base_samples=original_base_count,
+                total_base_samples=len(base_indices),
+                replay_budget_requested=replay_budget_requested,
+                replay_samples=[],
+                replay_counts_per_batch=[],
             )
-            replay_cursor = 0
-            for batch_number, base_batch in enumerate(_chunks(base_indices, base_count), start=1):
-                replay_slice = replay_schedule[replay_cursor : replay_cursor + replay_slots]
-                replay_cursor += len(replay_slice)
+            return
 
-                replay_refs = [self._replay_sample_ref(sample) for sample in replay_slice]
-                batch = [*base_batch, *replay_refs]
-                random.Random(self.seed + self.epoch * 1009 + batch_number).shuffle(batch)
-                replay_samples.extend(replay_slice)
-                yield batch
-
-        self._finalize_summary(
-            total_base_samples=len(base_indices),
-            replay_samples=replay_samples,
-            dropped_easy_scores=dropped_easy_scores,
+        num_batches = int(
+            math.ceil((original_base_count + len(replay_schedule)) / float(self.batch_size))
+        )
+        replay_counts = self._build_replay_counts(
+            total_replays=len(replay_schedule),
+            num_batches=num_batches,
+            seed_offset=31,
         )
 
-    def _active_replay_slots(self) -> int:
-        if self.base_only:
-            return 0
-        if not self._replay_index.enabled:
-            return 0
-        if not self._has_candidates():
-            return 0
-        requested_ratio = float(self._replay_index.requested_ratio)
-        if requested_ratio <= 0.0:
-            return 0
-        replay_slots = int(math.floor(self.batch_size * requested_ratio))
-        if self.max_replays_per_batch > 0:
-            replay_slots = min(replay_slots, int(self.max_replays_per_batch))
-        replay_slots = max(0, replay_slots)
-        if replay_slots >= self.batch_size:
-            raise ValueError(
-                "Hard Replay replay_ratio leaves no base samples in a batch. "
-                "Reduce replay_ratio or max_replays_per_batch."
+        replay_samples: list[int] = []
+        replay_cursor = 0
+        base_cursor = 0
+        for batch_number, replay_count in enumerate(replay_counts, start=1):
+            replay_slice = replay_schedule[replay_cursor : replay_cursor + int(replay_count)]
+            replay_cursor += len(replay_slice)
+            base_take = min(
+                max(0, len(base_indices) - base_cursor),
+                max(0, self.batch_size - len(replay_slice)),
             )
-        return replay_slots
+            base_batch = base_indices[base_cursor : base_cursor + base_take]
+            base_cursor += len(base_batch)
+            if not base_batch and not replay_slice:
+                continue
+
+            replay_refs = [self._replay_sample_ref(sample) for sample in replay_slice]
+            batch = [*base_batch, *replay_refs]
+            random.Random(self.seed + self.epoch * 1009 + batch_number).shuffle(batch)
+            replay_samples.extend(replay_slice)
+            yield batch
+
+        for batch_number, base_batch in enumerate(
+            _chunks(base_indices[base_cursor:], self.batch_size),
+            start=len(replay_counts) + 1,
+        ):
+            random.Random(self.seed + self.epoch * 1009 + batch_number).shuffle(base_batch)
+            yield base_batch
+
+        remaining_replays = replay_schedule[replay_cursor:]
+        if remaining_replays:
+            chunk_size = max(1, min(self.batch_size, self._per_batch_replay_cap()))
+            for offset, replay_slice in enumerate(_chunks(remaining_replays, chunk_size), start=1):
+                replay_refs = [self._replay_sample_ref(sample) for sample in replay_slice]
+                random.Random(
+                    self.seed + self.epoch * 1009 + len(replay_counts) + offset
+                ).shuffle(replay_refs)
+                replay_samples.extend(replay_slice)
+                yield replay_refs
+
+        self._finalize_summary(
+            original_base_samples=original_base_count,
+            total_base_samples=len(base_indices),
+            replay_budget_requested=replay_budget_requested,
+            replay_samples=replay_samples,
+            replay_counts_per_batch=replay_counts,
+        )
+
+    def _basic_replay_active(self) -> bool:
+        if self.base_only:
+            return False
+        if not self._replay_index.enabled:
+            return False
+        if not self._has_candidates():
+            return False
+        return float(self._replay_index.requested_ratio) > 0.0
+
+    def _epoch_replay_request(self, base_sample_count: int) -> int:
+        if not self._basic_replay_active():
+            return 0
+        requested_ratio = max(0.0, float(self._replay_index.requested_ratio))
+        return max(0, int(math.floor(int(base_sample_count) * requested_ratio)))
+
+    def _planned_epoch_replay_count(self, base_sample_count: int) -> int:
+        requested = self._epoch_replay_request(base_sample_count)
+        if requested <= 0:
+            return 0
+        candidate_capacity = self._candidate_replay_capacity(self._replay_index.image_candidates)
+        planned = min(int(requested), int(candidate_capacity))
+        if planned <= 0:
+            return 0
+
+        per_batch_cap = self._per_batch_replay_cap()
+        if per_batch_cap <= 0:
+            return 0
+        replay_count = planned
+        while True:
+            num_batches = int(
+                math.ceil((int(base_sample_count) + int(replay_count)) / float(self.batch_size))
+            )
+            capped = min(planned, num_batches * per_batch_cap)
+            if capped == replay_count:
+                return int(capped)
+            replay_count = capped
+
+    def _candidate_replay_capacity(self, candidates: Sequence[ReplayCandidate]) -> int:
+        capacity = 0
+        for candidate in candidates:
+            cap = int(candidate.cap)
+            if not self.replacement:
+                cap = min(cap, 1)
+            capacity += max(cap, 0)
+        return int(capacity)
+
+    def _per_batch_replay_cap(self) -> int:
+        if self.batch_size <= 1:
+            return 0
+        if self.max_replays_per_batch > 0:
+            return min(int(self.max_replays_per_batch), self.batch_size - 1)
+        return self.batch_size - 1
+
+    def _build_replay_counts(
+        self,
+        *,
+        total_replays: int,
+        num_batches: int,
+        seed_offset: int,
+    ) -> list[int]:
+        batch_count = max(0, int(num_batches))
+        if batch_count <= 0:
+            return []
+        per_batch_cap = self._per_batch_replay_cap()
+        total = min(max(0, int(total_replays)), batch_count * per_batch_cap)
+        counts = [0 for _ in range(batch_count)]
+        if total <= 0 or per_batch_cap <= 0:
+            return counts
+
+        base_count = total // batch_count
+        remainder = total % batch_count
+        counts = [min(base_count, per_batch_cap) for _ in range(batch_count)]
+        if remainder:
+            positions = list(range(batch_count))
+            random.Random(self.seed + self.epoch * 104729 + self.rank * 65537 + seed_offset).shuffle(
+                positions
+            )
+            added = 0
+            for position in positions:
+                if counts[position] >= per_batch_cap:
+                    continue
+                counts[position] += 1
+                added += 1
+                if added >= remainder:
+                    break
+        return counts
 
     def _has_candidates(self) -> bool:
         return bool(self._replay_index.image_candidates)
-
-    def _easy_sample_replacement_active(self) -> bool:
-        return (
-            not self.base_only
-            and bool(self._replay_index.easy_sample_replacement)
-            and self._active_replay_slots() > 0
-        )
 
     def _build_base_indices(self) -> list[int]:
         indices = list(range(self.dataset_size))
@@ -667,35 +722,6 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
         if self.world_size <= 1:
             return self.dataset_size
         return int(math.ceil(self.dataset_size / float(self.world_size)))
-
-    def _drop_easy_base_indices(
-        self,
-        indices: Sequence[int],
-        *,
-        keep_count: int,
-    ) -> tuple[list[int], list[float]]:
-        drop_count = max(0, len(indices) - int(keep_count))
-        if drop_count <= 0:
-            return list(indices), []
-
-        rng = random.Random(self.seed + self.epoch * 104729 + self.rank * 65537)
-        scored = [
-            (
-                -float(self._replay_index.easy_scores.get(int(index), 0.0)),
-                rng.random(),
-                position,
-                int(index),
-            )
-            for position, index in enumerate(indices)
-        ]
-        scored.sort()
-        dropped_positions = {position for _, _, position, _ in scored[:drop_count]}
-        dropped_scores = [
-            float(self._replay_index.easy_scores.get(index, 0.0))
-            for _, _, _, index in scored[:drop_count]
-        ]
-        kept = [int(index) for position, index in enumerate(indices) if position not in dropped_positions]
-        return kept, dropped_scores
 
     def _build_replay_schedule(
         self,
@@ -742,13 +768,28 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
 
     def _summary_with_slot_plan(self, replay_index: ReplayIndex) -> dict[str, Any]:
         summary = dict(replay_index.summary)
-        replay_slots = self._active_replay_slots()
+        base_count = self._rank_base_sample_count()
+        requested_budget = self._epoch_replay_request(base_count)
+        planned_budget = self._planned_epoch_replay_count(base_count)
+        if planned_budget > 0:
+            num_batches = int(math.ceil((base_count + planned_budget) / float(self.batch_size)))
+            replay_counts = self._build_replay_counts(
+                total_replays=planned_budget,
+                num_batches=num_batches,
+                seed_offset=31,
+            )
+        else:
+            replay_counts = []
+        max_replays = max(replay_counts, default=0)
         summary.update(
             {
                 "active": False,
-                "replay_slots_per_batch": int(replay_slots),
-                "base_slots_per_batch": int(self.batch_size - replay_slots),
-                "epoch_size_policy": "fixed" if self._easy_sample_replacement_active() else "expand",
+                "replay_ratio_policy": "epoch",
+                "replay_budget_requested": int(requested_budget),
+                "replay_budget_planned": int(planned_budget),
+                "replay_slots_per_batch": int(max_replays),
+                "base_slots_per_batch": int(self.batch_size - max_replays),
+                "epoch_size_policy": "expand",
             }
         )
         return summary
@@ -756,9 +797,11 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
     def _finalize_summary(
         self,
         *,
+        original_base_samples: int,
         total_base_samples: int,
+        replay_budget_requested: int,
         replay_samples: Sequence[int],
-        dropped_easy_scores: Sequence[float] | None = None,
+        replay_counts_per_batch: Sequence[int],
     ) -> None:
         replay_counts: dict[int, int] = {}
         gt_exposure_count = 0
@@ -769,7 +812,12 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
 
         total_replay_samples = len(replay_samples)
         total_samples = int(total_base_samples) + int(total_replay_samples)
-        effective_ratio = (
+        effective_epoch_ratio = (
+            total_replay_samples / float(original_base_samples)
+            if int(original_base_samples) > 0
+            else 0.0
+        )
+        effective_total_ratio = (
             total_replay_samples / float(total_samples)
             if total_samples > 0
             else 0.0
@@ -780,22 +828,27 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
             if num_active_gt > 0
             else 0.0
         )
-        replay_slots = self._active_replay_slots()
-        dropped_scores = list(dropped_easy_scores or [])
+        replay_count_values = [int(value) for value in replay_counts_per_batch]
+        max_replays = max(replay_count_values, default=0)
+        replay_batches = sum(1 for value in replay_count_values if int(value) > 0)
         self._last_summary = {
             **dict(self._replay_index.summary),
             "active": bool(total_replay_samples > 0),
-            "replay_ratio_effective": effective_ratio,
+            "replay_ratio_policy": "epoch",
+            "replay_ratio_effective": effective_epoch_ratio,
+            "replay_ratio_effective_total": effective_total_ratio,
+            "replay_budget_requested": int(replay_budget_requested),
+            "replay_budget_planned": int(self._planned_epoch_replay_count(original_base_samples)),
+            "replay_budget_actual": int(total_replay_samples),
             "replay_samples": int(total_replay_samples),
             "replay_unique_images": int(len(replay_counts)),
             "replay_exposure_per_gt": replay_exposure_per_gt,
-            "replay_slots_per_batch": int(replay_slots),
-            "base_slots_per_batch": int(self.batch_size - replay_slots),
+            "replay_batches": int(replay_batches),
+            "replay_slots_per_batch": int(max_replays),
+            "base_slots_per_batch": int(self.batch_size - max_replays),
             "base_samples": int(total_base_samples),
-            "easy_drop_samples": int(len(dropped_scores)),
-            "easy_drop_mean_score": _mean(dropped_scores),
-            "easy_drop_max_score": max(dropped_scores, default=0.0),
-            "epoch_size_policy": "fixed" if self._easy_sample_replacement_active() else "expand",
+            "base_samples_original": int(original_base_samples),
+            "epoch_size_policy": "expand",
         }
 
     def _sample_active_gt_count(self, sample: int) -> int:
@@ -891,7 +944,12 @@ def _empty_summary(
         "epoch": int(epoch),
         "reason": str(reason),
         "replay_ratio_requested": float(requested_ratio),
+        "replay_ratio_policy": "epoch",
         "replay_ratio_effective": 0.0,
+        "replay_ratio_effective_total": 0.0,
+        "replay_budget_requested": 0,
+        "replay_budget_planned": 0,
+        "replay_budget_actual": 0,
         "replay_num_images": 0,
         "replay_num_active_gt": 0,
         "latest_mined_epoch": None,
@@ -902,16 +960,11 @@ def _empty_summary(
         "replay_samples": 0,
         "replay_unique_images": 0,
         "replay_exposure_per_gt": 0.0,
+        "replay_batches": 0,
         "replay_slots_per_batch": 0,
         "base_slots_per_batch": 0,
         "base_samples": 0,
-        "easy_sample_replacement": False,
-        "easy_drop_candidates": 0,
-        "easy_drop_samples": 0,
-        "easy_score_mean": 0.0,
-        "easy_score_max": 0.0,
-        "easy_drop_mean_score": 0.0,
-        "easy_drop_max_score": 0.0,
+        "base_samples_original": 0,
         "epoch_size_policy": "expand",
     }
 
@@ -950,67 +1003,6 @@ def _missbank_target_threshold(missbank: Any) -> int:
     config = getattr(missbank, "config", None)
     target = getattr(config, "target", None)
     return int(getattr(target, "miss_threshold", 1))
-
-
-def _missbank_easy_sample_replacement(missbank: Any) -> bool:
-    config = getattr(missbank, "config", None)
-    mining = getattr(config, "mining", None)
-    return bool(getattr(mining, "easy_sample_replacement", False))
-
-
-def _image_easy_score(
-    records: Sequence[Any],
-    *,
-    score_threshold: float,
-    iou_threshold: float,
-    target_threshold: int,
-    latest_mined_epoch: int | None,
-) -> float | None:
-    current_records = [
-        record
-        for record in records
-        if int(getattr(record, "last_epoch", 0)) > 0
-        and (latest_mined_epoch is None or int(getattr(record, "last_epoch", 0)) == int(latest_mined_epoch))
-    ]
-    if not current_records:
-        return None
-
-    target_misses = [
-        record
-        for record in current_records
-        if bool(getattr(record, "is_missed", False))
-        and int(getattr(record, "miss_count", 0)) >= int(target_threshold)
-    ]
-    if target_misses:
-        return None
-
-    detected_records = [record for record in current_records if not bool(getattr(record, "is_missed", False))]
-    if not detected_records:
-        return None
-
-    total_count = len(current_records)
-    detected_ratio = len(detected_records) / float(max(total_count, 1))
-    missed_ratio = 1.0 - detected_ratio
-    score_margin = _mean(
-        (float(getattr(record, "last_score", 0.0) or 0.0) - float(score_threshold))
-        for record in detected_records
-    )
-    iou_margin = _mean(
-        (float(getattr(record, "last_iou", 0.0) or 0.0) - float(iou_threshold))
-        for record in detected_records
-    )
-    detect_streak_bonus = _mean(
-        math.log1p(max(0, int(getattr(record, "consecutive_detect_count", 0))))
-        for record in detected_records
-    )
-    missed_gt_penalty = 2.0 * missed_ratio
-    return (
-        float(detected_ratio)
-        + float(score_margin)
-        + float(iou_margin)
-        + 0.25 * float(detect_streak_bonus)
-        - float(missed_gt_penalty)
-    )
 
 
 def _mean(values: Sequence[float] | Any) -> float:

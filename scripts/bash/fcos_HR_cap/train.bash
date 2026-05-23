@@ -9,13 +9,14 @@ MODEL="fcos"
 BACKBONE="resnet50"
 PWD="scripts/bash/fcos_HR_cap"
 MODEL_CFG="models/detection/cfg/$MODEL.yaml"
+TRAIN_CFG="scripts/bash/cfg/fcos_train.yaml"
 DEVICE="${DEVICE:-cuda:0 cuda:1}"
 MODE="${MODE:-90K}"
 
 mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-cap2"
 
 uv run scripts/train.py \
-  --config "$PWD/cfg/train.yaml" \
+  --config "$TRAIN_CFG" \
   --model "$MODEL_CFG" \
   --data "$DATA" \
   --seed 42 \
@@ -28,7 +29,7 @@ uv run scripts/train.py \
 mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-cap4"
 
 uv run scripts/train.py \
-  --config "$PWD/cfg/train.yaml" \
+  --config "$TRAIN_CFG" \
   --model "$MODEL_CFG" \
   --data "$DATA" \
   --seed 42 \
@@ -41,7 +42,7 @@ uv run scripts/train.py \
 mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-cap8"
 
 uv run scripts/train.py \
-  --config "$PWD/cfg/train.yaml" \
+  --config "$TRAIN_CFG" \
   --model "$MODEL_CFG" \
   --data "$DATA" \
   --seed 42 \

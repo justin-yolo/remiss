@@ -86,7 +86,6 @@ class MissBankMiningConfig:
     type: str = "online"
     start_epoch: int = 1
     interval_epoch: int = 1
-    easy_sample_replacement: bool = False
 
     @classmethod
     def from_mapping(
@@ -98,7 +97,6 @@ class MissBankMiningConfig:
             type=str(data.get("type", "online")).lower(),
             start_epoch=int(data.get("start_epoch", 1)),
             interval_epoch=int(data.get("interval_epoch", 1)),
-            easy_sample_replacement=bool(data.get("easy_sample_replacement", False)),
         )
         config.validate()
         return config
@@ -116,7 +114,6 @@ class MissBankMiningConfig:
             "type": self.type,
             "start_epoch": self.start_epoch,
             "interval_epoch": self.interval_epoch,
-            "easy_sample_replacement": self.easy_sample_replacement,
         }
 
 

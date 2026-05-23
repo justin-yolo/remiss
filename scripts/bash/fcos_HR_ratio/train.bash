@@ -10,8 +10,8 @@ BACKBONE="resnet50"
 PWD="scripts/bash/fcos_HR_ratio"
 MODEL_CFG="models/detection/cfg/$MODEL.yaml"
 TRAIN_CFG="scripts/bash/cfg/fcos_train.yaml"
-DEVICE="${DEVICE:-cuda:0 cuda:1}"
-MODE="${MODE:-90K}"
+DEVICE="${DEVICE:-cuda:0}"
+MODE="${MODE:-200E}"
 
 mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0125"
 
