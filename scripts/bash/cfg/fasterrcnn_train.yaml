@@ -10,7 +10,7 @@ data:
   val_annotations: ${KITTI_VAL_ANNOTATIONS} # ex) ${BDD100K_VAL_ANNOTATIONS}, ${BDD10K_VAL_ANNOTATIONS}
 
 loader:
-  batch_size: 8
+  batch_size: 16
   num_workers: 8
   pin_memory: true
   shuffle: true
@@ -19,7 +19,7 @@ optimizer:
   name: sgd
   lr: 0.02
   momentum: 0.9
-  weight_decay: 0.0001
+  weight_decay: 0.0005
   nesterov: false
 
 scheduler:
@@ -32,7 +32,7 @@ train:
   epochs: 240
   max_iterations: 90000
   grad_clip_norm: 1.0
-  log_interval: 20
+  log_interval: 100
   eval_every_epochs: 1
   eval_every_iterations: 1000
 

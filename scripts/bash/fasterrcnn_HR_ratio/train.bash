@@ -4,16 +4,16 @@ set -u
 set -o pipefail
 export PYTHONUNBUFFERED=1
 
-DATA="${DATA:-kitti}"
+DATA="${DATA:-bdd100k}"
 MODEL="fasterrcnn"
 BACKBONE="resnet50"
 PWD="scripts/bash/fasterrcnn_HR_ratio"
 MODEL_CFG="models/detection/cfg/$MODEL.yaml"
 TRAIN_CFG="scripts/bash/cfg/fasterrcnn_train.yaml"
-DEVICE="${DEVICE:-cuda:0 cuda:1}"
+DEVICE="${DEVICE:-cuda:1}"
 MODE="${MODE:-90K}"
 
-mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0125"
+mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0025"
 
 uv run scripts/train.py \
   --config "$TRAIN_CFG" \
@@ -21,12 +21,12 @@ uv run scripts/train.py \
   --data "$DATA" \
   --seed 42 \
   --device "${DEVICE}" \
-  --output-dir "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0125" \
+  --output-dir "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0025" \
   --remiss-config "$PWD/cfg/remiss.yaml" \
-  --hard-replay-config "$PWD/cfg/HR_0125.yaml" \
-  2>&1 | tee -a "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0125/train.log"
+  --hard-replay-config "$PWD/cfg/HR_0025.yaml" \
+  2>&1 | tee -a "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0025/train.log"
 
-mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R025"
+mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R005"
 
 uv run scripts/train.py \
   --config "$TRAIN_CFG" \
@@ -34,12 +34,12 @@ uv run scripts/train.py \
   --data "$DATA" \
   --seed 42 \
   --device "${DEVICE}" \
-  --output-dir "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R025" \
+  --output-dir "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R005" \
   --remiss-config "$PWD/cfg/remiss.yaml" \
-  --hard-replay-config "$PWD/cfg/HR_025.yaml" \
-  2>&1 | tee -a "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R025/train.log"
+  --hard-replay-config "$PWD/cfg/HR_005.yaml" \
+  2>&1 | tee -a "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R005/train.log"
 
-mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R05"
+mkdir -p "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0075"
 
 uv run scripts/train.py \
   --config "$TRAIN_CFG" \
@@ -47,7 +47,7 @@ uv run scripts/train.py \
   --data "$DATA" \
   --seed 42 \
   --device "${DEVICE}" \
-  --output-dir "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R05" \
+  --output-dir "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0075" \
   --remiss-config "$PWD/cfg/remiss.yaml" \
-  --hard-replay-config "$PWD/cfg/HR_05.yaml" \
-  2>&1 | tee -a "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R05/train.log"
+  --hard-replay-config "$PWD/cfg/HR_0075.yaml" \
+  2>&1 | tee -a "runs/train/$DATA/$MODEL/$BACKBONE/$MODE/HR-R0075/train.log"
