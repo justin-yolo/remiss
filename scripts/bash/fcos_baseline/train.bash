@@ -4,7 +4,7 @@ set -u
 set -o pipefail
 export PYTHONUNBUFFERED=1
 
-DATA="${DATA:-kitti}"
+DATA="${DATA:-bdd100k}"
 MODEL="fcos"
 BACKBONE="resnet50"
 PWD="scripts/bash/fcos_baseline"
