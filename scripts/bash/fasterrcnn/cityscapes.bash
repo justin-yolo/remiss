@@ -7,8 +7,8 @@ export PYTHONUNBUFFERED=1
 DATA="${DATA:-cityscapes}"
 MODEL="fasterrcnn"
 MODEL_CFG="models/detection/cfg/$MODEL.yaml"
-TRAIN_CFG="scripts/bash/cfg/trainer/fasterrcnn_train.yaml"
-DEVICE="${DEVICE:-cuda:1}"
+TRAIN_CFG="scripts/bash/cfg/trainer/fasterrcnn_train_cityscapes.yaml"
+DEVICE="${DEVICE:-cuda:0}"
 
 mkdir -p "runs/train/$DATA/$MODEL/baseline"
 

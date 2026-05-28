@@ -67,9 +67,15 @@ def build_train_dataloaders(
         config["data"]["train_images"],
         config["data"]["train_annotations"],
     )
+    process_batch_size = _resolve_process_batch_size(
+        config,
+        distributed=distributed,
+        world_size=world_size,
+    )
     hard_replay = _build_hard_replay_controller(
         dataset=train_dataset,
         config=config,
+        batch_size=process_batch_size,
         arch=arch,
         distributed=distributed,
         rank=rank,
@@ -91,7 +97,7 @@ def build_train_dataloaders(
 
     train_loader = _build_loader(
         train_dataset,
-        batch_size=config["loader"]["batch_size"],
+        batch_size=process_batch_size,
         num_workers=config["loader"]["num_workers"],
         pin_memory=config["loader"]["pin_memory"],
         shuffle=config["loader"]["shuffle"] if sampler is None else False,
@@ -109,7 +115,7 @@ def build_train_dataloaders(
     val_dataset = CocoDetectionDataset(val_images, val_annotations)
     val_loader = _build_loader(
         val_dataset,
-        batch_size=config["loader"]["batch_size"],
+        batch_size=process_batch_size,
         num_workers=config["loader"]["num_workers"],
         pin_memory=config["loader"]["pin_memory"],
         shuffle=False,
@@ -174,6 +180,7 @@ def _build_hard_replay_controller(
     *,
     dataset: CocoDetectionDataset,
     config: dict[str, Any],
+    batch_size: int,
     arch: str | None,
     distributed: bool,
     rank: int,
@@ -191,13 +198,39 @@ def _build_hard_replay_controller(
     return build_hard_replay_controller_from_yaml(
         path,
         dataset=dataset,
-        batch_size=int(config["loader"]["batch_size"]),
+        batch_size=int(batch_size),
         shuffle=bool(config["loader"]["shuffle"]),
         seed=int(config["seed"]),
         rank=int(rank) if distributed else 0,
         world_size=int(world_size) if distributed else 1,
         arch=arch,
     )
+
+
+def _resolve_process_batch_size(
+    config: dict[str, Any],
+    *,
+    distributed: bool,
+    world_size: int,
+) -> int:
+    batch_size = int(config["loader"]["batch_size"])
+    replicas = int(world_size)
+    if replicas < 1:
+        raise ValueError("world_size must be >= 1.")
+    if not distributed or replicas == 1:
+        return batch_size
+    if batch_size < replicas:
+        raise ValueError(
+            "loader.batch_size is a global batch size and must be >= the number "
+            f"of training devices; got batch_size={batch_size}, devices={replicas}."
+        )
+    if batch_size % replicas != 0:
+        raise ValueError(
+            "loader.batch_size is a global batch size and must be divisible by "
+            f"the number of training devices; got batch_size={batch_size}, "
+            f"devices={replicas}."
+        )
+    return batch_size // replicas
 
 
 def _resolve_image_path(images_dir: Path, file_name: str) -> Path:

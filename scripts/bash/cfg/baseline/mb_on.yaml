@@ -19,4 +19,10 @@ models:
   fcos: {}
   fasterrcnn: {}
   dino:
-    enabled: false
+    start_epoch: 4
+    mining:
+      start_epoch: 4
+      interval_epoch: 2
+    matching:
+      score_threshold: 0.05
+      iou_threshold: 0.5

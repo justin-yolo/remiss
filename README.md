@@ -152,7 +152,7 @@ uv run scripts/train.py --config scripts/cfg/train.yaml --model models/detection
 | --- | --- | --- |
 | 공통 | `seed`, `device`, `amp`, `output_dir` | 시드, 디바이스, AMP 사용 여부, 결과 저장 위치 |
 | `data` | `train_images`, `train_annotations`, `val_images`, `val_annotations` | 학습/검증 이미지 폴더와 COCO annotation 경로 |
-| `loader` | `batch_size`, `num_workers`, `pin_memory`, `shuffle` | DataLoader 설정 |
+| `loader` | `batch_size`, `num_workers`, `pin_memory`, `shuffle` | DataLoader 설정. 학습 `batch_size`는 global batch size이며 DDP에서는 device 수로 균등 분할 |
 | `optimizer` | `name`, `lr`, `momentum`, `weight_decay`, `nesterov`, `betas`, `eps` | 현재 `sgd`, `adamw` 지원 |
 | `scheduler` | `name`, `unit`, `milestones`, `gamma`, `step_size`, `t_max`, `eta_min` | 현재 `none`, `multistep`, `step`, `cosine` 지원. `unit`은 `epoch` 또는 `iteration` |
 | `train` | `epochs`, `max_iterations`, `grad_clip_norm`, `log_interval`, `eval_every_epochs`, `eval_every_iterations` | 학습 epoch 수, iteration budget, gradient clipping, 로그 주기, 검증 주기 |

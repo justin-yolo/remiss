@@ -26,7 +26,7 @@ MODEL_BUILDERS = {
     "fcos": FCOSWrapper,
 }
 
-MISSBANK_SUPPORTED_ARCHES = {"fasterrcnn", "fcos"}
+MISSBANK_SUPPORTED_ARCHES = {"dino", "fasterrcnn", "fcos"}
 
 
 def normalize_arch(raw_arch: str) -> str:
@@ -132,4 +132,12 @@ def _detector_thresholds(
                 "iou": float(roi_head.get("box_nms_thresh", 0.5)),
             }
         return {"score": 0.05, "iou": 0.5}
+    if arch == "dino":
+        inference = model_config.get("inference", {})
+        if isinstance(inference, Mapping):
+            return {
+                "score": float(inference.get("score_thresh", 0.0)),
+                "iou": float(inference.get("nms_thresh", 0.5)),
+            }
+        return {"score": 0.0, "iou": 0.5}
     return {"score": None, "iou": None}

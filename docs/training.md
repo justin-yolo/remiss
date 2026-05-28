@@ -191,3 +191,4 @@ Rules:
 - DDP requires CUDA devices and NCCL.
 - Each rank trains independently during the epoch.
 - Train metrics are reduced across ranks before logging.
+- `loader.batch_size` is the global training batch size. With `loader.batch_size: 16` and `--device cuda:0 cuda:1`, each rank uses batch size 8. The global batch size must be divisible by the number of training devices.

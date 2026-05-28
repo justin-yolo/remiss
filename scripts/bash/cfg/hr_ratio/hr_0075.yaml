@@ -19,4 +19,4 @@ models:
   fcos: {}
   fasterrcnn: {}
   dino:
-    enabled: false
+    start_epoch: 4

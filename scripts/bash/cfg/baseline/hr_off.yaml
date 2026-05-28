@@ -18,5 +18,4 @@ max_replays_per_gt_per_epoch: 4
 models:
   fcos: {}
   fasterrcnn: {}
-  dino:
-    enabled: false
+  dino: {}

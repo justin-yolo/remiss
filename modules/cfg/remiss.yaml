@@ -18,5 +18,4 @@ target:
 models:
   fcos: {}
   fasterrcnn: {}
-  dino:
-    enabled: false
+  dino: {}

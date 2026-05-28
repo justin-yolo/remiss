@@ -110,13 +110,16 @@ def main() -> None:
         )
         return
 
+    device = devices[0]
+    if device.type == "cuda" and device.index is not None:
+        torch.cuda.set_device(device.index)
+
     seed_everything(runtime_config["seed"])
     model, model_config, arch, model_config_path = build_model_from_path(
         args.model,
         runtime_config=runtime_config,
         module_config_paths=module_config_paths,
     )
-    device = devices[0]
     train_loader, val_loader = build_train_dataloaders(
         runtime_config,
         arch=arch,

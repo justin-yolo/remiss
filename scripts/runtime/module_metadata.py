@@ -22,8 +22,8 @@ _CONFIG_LOADERS: dict[str, Callable[..., Any]] = {
 }
 
 _ARCH_SUPPORT: dict[str, set[str] | None] = {
-    "remiss": {"fasterrcnn", "fcos"},
-    "hard_replay": {"fasterrcnn", "fcos"},
+    "remiss": {"dino", "fasterrcnn", "fcos"},
+    "hard_replay": {"dino", "fasterrcnn", "fcos"},
 }
 
 
