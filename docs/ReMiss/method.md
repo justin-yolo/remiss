@@ -13,7 +13,7 @@
 
 | 컴포넌트 | 경로 | 런타임 연결 |
 |---|---|---|
-| MissBank | `modules/nn/mb.py` | `scripts/runtime/registry.py`가 FCOS/Faster R-CNN 모델에 attach |
+| MissBank | `modules/nn/mb.py` | `scripts/runtime/registry.py`가 FCOS/Faster R-CNN/DINO 모델에 attach |
 | Hard Replay | `scripts/runtime/hard_replay.py` | `scripts/runtime/data.py`가 train loader batch sampler로 attach |
 
 기본 설정:
@@ -38,7 +38,7 @@ uv run scripts/train.py \
 train.py
   -> resolve_module_config_paths(remiss, hard_replay)
   -> build_model_from_path()
-     -> attach MissBank when remiss.enabled=true and arch in {fcos, fasterrcnn}
+     -> attach MissBank when remiss.enabled=true and arch in {fcos, fasterrcnn, dino}
   -> build_train_dataloaders()
      -> attach HardReplayController when hard_replay.enabled=true
   -> engine.fit()
@@ -101,11 +101,11 @@ Offline mining은 epoch 학습이 끝난 뒤 train loader를 no-grad로 한 번 
 
 | 기능 | FCOS | Faster R-CNN | DINO |
 |---|---:|---:|---:|
-| MissBank attach | yes | yes | no |
-| Online MissBank update | yes | yes | no |
-| Offline MissBank mining | yes | yes | no |
-| MissBank checkpoint state | yes | yes | no |
-| Hard Replay | yes | yes | no |
+| MissBank attach | yes | yes | yes |
+| Online MissBank update | yes | yes | yes |
+| Offline MissBank mining | yes | yes | yes |
+| MissBank checkpoint state | yes | yes | yes |
+| Hard Replay | yes | yes | yes |
 
 ## 출력
 

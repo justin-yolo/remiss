@@ -2,7 +2,7 @@
 
 ## Architecture Wrappers (`models/detection/wrapper/`)
 
-All wrappers inherit from `_base.py`, which builds the backbone + FPN via TorchVision.
+All wrappers share the project detection wrapper contract. The TorchVision wrappers use `_base.py` helpers for backbone + FPN construction, while DINO delegates construction to its external backend.
 
 ### FCOS (`fcos.py` -> `FCOSWrapper`)
 
@@ -29,6 +29,10 @@ All wrappers inherit from `_base.py`, which builds the backbone + FPN via TorchV
 - The IDEA-DINO backend requires the `MultiScaleDeformableAttention` extension
   from `third-party/DINO/models/dino/ops` to be built before training or
   inference.
+- Optional MissBank and Hard Replay runtime modules can use DINO predictions through
+  the same final prediction contract as the TorchVision wrappers. DINO matching
+  thresholds resolve from `inference.score_thresh` and `inference.nms_thresh` when
+  `matching.*` is set to `auto`.
 
 ## Model Config Fields
 
@@ -41,20 +45,28 @@ All wrappers inherit from `_base.py`, which builds the backbone + FPN via TorchV
 | `head.score_thresh` | Score threshold for predictions |
 | `head.nms_thresh` | NMS IoU threshold |
 | `head.detections_per_img` | Max detections per image |
+| `roi_head.box_score_thresh` | Faster R-CNN prediction score threshold |
+| `roi_head.box_nms_thresh` | Faster R-CNN prediction NMS threshold |
+| `roi_head.box_detections_per_img` | Faster R-CNN max detections per image |
 | `num_classes` | Auto-inferred from COCO JSON if not set |
 | `transform.min_size` | Shorter edge resize target |
 | `transform.max_size` | Longer edge cap |
 | `backend.builder` | Optional external backend builder for adapters such as IDEA-DINO |
 | `backend.kwargs.config_file` | IDEA-DINO Python config path, relative to `third-party/DINO` |
 | `backend.kwargs.checkpoint` | Optional IDEA-DINO checkpoint for partial pretrained loading |
+| `inference.score_thresh` | DINO prediction score threshold |
+| `inference.use_nms` | Whether DINO wrapper applies TorchVision NMS |
+| `inference.nms_thresh` | DINO NMS threshold and MissBank auto IoU source |
+| `inference.topk` | DINO max predictions retained before optional NMS |
 
 ## Model Building (`scripts/runtime/registry.py`)
 
 `build_model_from_path(model_yaml, runtime_config)`:
 
 1. Loads model YAML.
-2. Infers `arch` from filename stem.
+2. Infers `arch` from the explicit `arch:` field or filename stem.
 3. Dispatches to the appropriate wrapper class.
-4. Returns `(model, model_config, arch, model_config_path)`.
+4. Attaches MissBank when the resolved ReMiss config is enabled.
+5. Returns `(model, model_config, arch, model_config_path)`.
 
 `num_classes` is resolved at build time: model YAML value takes precedence; otherwise it is inferred from `train_annotations` via `dataset_meta.py`.

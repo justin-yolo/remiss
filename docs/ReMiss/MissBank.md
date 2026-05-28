@@ -28,13 +28,13 @@ MissBank는 두 곳에서 사용된다.
 |---|---:|---:|---:|
 | FCOS | yes | yes | yes |
 | Faster R-CNN | yes | yes | yes |
-| DINO | no | no | no |
+| DINO | yes | yes | yes |
 
-`modules/cfg/remiss.yaml`에는 `models.dino.enabled: false`가 명시되어 있고, `scripts/runtime/registry.py`도 MissBank attach 대상을 `fcos`, `fasterrcnn`으로 제한한다.
+`scripts/runtime/registry.py`의 MissBank attach 대상은 `fcos`, `fasterrcnn`, `dino`이다. `modules/cfg/remiss.yaml`과 `scripts/bash/cfg/*/mb_on.yaml`은 `models:` 블록으로 모델별 override를 적용할 수 있다.
 
 ## 설정
 
-기본값은 모두 비활성화 상태다.
+아래는 모듈을 끈 설정 예시다. 현재 저장소의 기본 실험 YAML(`modules/cfg/remiss.yaml`)은 활성화되어 있다.
 
 ```yaml
 enabled: false
@@ -55,6 +55,8 @@ target:
   aggregation: miss_count
 ```
 
+현재 `modules/cfg/remiss.yaml`의 저장소 값은 `enabled: true`, `start_epoch: 6`, `mining.type: offline`, `mining.start_epoch: 6`, `mining.interval_epoch: 5`이다. DINO override는 `start_epoch: 4`, `mining.start_epoch: 4`, `mining.interval_epoch: 2`, `matching.score_threshold: 0.05`, `matching.iou_threshold: 0.5`를 사용한다.
+
 | 필드 | 의미 |
 |---|---|
 | `enabled` | MissBank 생성 및 attach 여부 |
@@ -73,6 +75,7 @@ target:
 |---|---|---|
 | FCOS | `head.score_thresh` | `head.nms_thresh` |
 | Faster R-CNN | `roi_head.box_score_thresh` | `roi_head.box_nms_thresh` |
+| DINO | `inference.score_thresh` | `inference.nms_thresh` |
 
 ## Record 키
 

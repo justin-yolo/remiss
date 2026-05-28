@@ -2,6 +2,8 @@
 
 The runtime-connected research-module surface is now limited to ReMiss MissBank and Hard Replay.
 
+The default `modules/cfg/remiss.yaml` and `modules/cfg/hard_replay.yaml` files are enabled experiment configs. The bash sweep presets pass explicit overrides from `scripts/bash/cfg/` for baseline and Hard Replay ratio runs.
+
 ## Config Resolution
 
 `scripts/train.py` accepts:
@@ -17,7 +19,7 @@ MissBank stores per-GT recurrent missed-detection state for the ReMiss method.
 
 Key concepts:
 
-- Matching: a GT is detected only when a final prediction has the same class, score above `matching.score_threshold`, and IoU above `matching.iou_threshold`. Use `auto` to resolve these thresholds from the detector's final post-processing config. FCOS maps score to `head.score_thresh` and IoU to `head.nms_thresh`; Faster R-CNN maps score to `roi_head.box_score_thresh` and IoU to `roi_head.box_nms_thresh`.
+- Matching: a GT is detected only when a final prediction has the same class, score above `matching.score_threshold`, and IoU above `matching.iou_threshold`. Use `auto` to resolve these thresholds from the detector's final post-processing config. FCOS maps score to `head.score_thresh` and IoU to `head.nms_thresh`; Faster R-CNN maps score to `roi_head.box_score_thresh` and IoU to `roi_head.box_nms_thresh`; DINO maps score to `inference.score_thresh` and IoU to `inference.nms_thresh`.
 - Mining: `mining.type: online` updates MissBank after each optimization step, while `mining.type: offline` runs a separate no-grad training-set pass on epochs that satisfy `mining.start_epoch` and `mining.interval_epoch`.
 - Records: `MissBankRecord` stores image ID, GT ID, class, box, consecutive `miss_count`, current missed state, last match score/IoU, best same-class score/IoU diagnostics, and aggregate seen/missed counts.
 - Targets: `get_image_targets()` and `get_batch_labels()` emit binary image-level labels. `0` means no target missed GT in the image, and `1` means at least one currently missed GT satisfies `miss_count >= target.miss_threshold`.
@@ -43,5 +45,5 @@ Key concepts:
 
 | Module | FCOS | Faster R-CNN | DINO |
 |---|---:|---:|---:|
-| ReMiss MissBank | memory update for Hard Replay | memory update for Hard Replay | no |
-| Hard Replay | MissBank-guided image sampling | MissBank-guided image sampling | no |
+| ReMiss MissBank | memory update for Hard Replay | memory update for Hard Replay | memory update for Hard Replay |
+| Hard Replay | MissBank-guided image sampling | MissBank-guided image sampling | MissBank-guided image sampling |

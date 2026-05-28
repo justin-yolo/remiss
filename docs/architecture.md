@@ -9,6 +9,12 @@ scripts/
   cfg/
     train.yaml              # Runtime config template (train)
     eval.yaml               # Runtime config template (eval)
+  bash/
+    {fcos,fasterrcnn,dino}/  # Dataset/model experiment sweeps
+    cfg/
+      trainer/              # Runtime YAML presets used by bash sweeps
+      baseline/             # MissBank-on / Hard-Replay-off baseline overrides
+      hr_ratio/             # Hard Replay ratio overrides
   runtime/
     config.py               # Config loading, env-var substitution, validation
     data.py                 # COCO dataset + DataLoader builders
@@ -31,7 +37,7 @@ models/detection/
     dino.py                 # DINO wrapper
 
 modules/
-  cfg/                      # Research module configs, disabled by default
+  cfg/                      # Default ReMiss and Hard Replay experiment configs
   nn/                       # ReMiss MissBank and shared helpers
 
 ops/                        # Reserved for custom ops (currently empty)
@@ -57,7 +63,7 @@ train.py
   -> fit()                       # engine.py -> training loop + replay refresh hooks
 ```
 
-When `modules/cfg/hard_replay.yaml` is enabled, the train loader uses `MixedReplayBatchSampler` and refreshes from ReMiss MissBank. `engine.fit()` temporarily disables replay during offline MissBank mining passes.
+When the resolved Hard Replay config is enabled, the train loader uses `MixedReplayBatchSampler` and refreshes from ReMiss MissBank. `engine.fit()` temporarily switches the sampler to base-only iteration during offline MissBank mining passes.
 
 ## Supported Architectures
 
@@ -65,6 +71,6 @@ When `modules/cfg/hard_replay.yaml` is enabled, the train loader uses `MixedRepl
 |---|---|---|
 | `fcos` | `FCOSWrapper` | ResNet18/50, MobileNetV2/V3 |
 | `fasterrcnn` | `FasterRCNN` | ResNet50/101, MobileNetV2/V3 |
-| `dino` | `DINOWrapper` | External backend-defined |
+| `dino` | `DINOWrapper` | External IDEA-DINO backend |
 
-`arch` is inferred from the model YAML filename, for example `fcos.yaml` -> `fcos`.
+`arch` is inferred from the model YAML filename, for example `fcos.yaml` -> `fcos`, unless the YAML contains an explicit `arch:` field. ReMiss module config parsing normalizes aliases such as `faster_rcnn` and `faster-rcnn` to `fasterrcnn`.

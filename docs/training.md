@@ -2,6 +2,8 @@
 
 ## Entry Point
 
+Run commands from the `studio/` directory.
+
 ```bash
 uv run scripts/train.py --config scripts/cfg/train.yaml --model models/detection/cfg/fcos.yaml --data kitti
 ```
@@ -19,10 +21,12 @@ uv run scripts/train.py \
   --hard-replay-config modules/cfg/hard_replay.yaml
 ```
 
-Baseline seed-mean training script:
+Experiment sweep scripts run four variants for a model/dataset pair: `baseline`, `HR-R0025`, `HR-R0050`, and `HR-R0075`. They write logs under `runs/train/$DATA/$MODEL/<variant>/train.log`.
 
 ```bash
-bash scripts/bash/baseline/train.bash
+bash scripts/bash/fcos/bdd100k.bash
+bash scripts/bash/fasterrcnn/bdd100k.bash
+DATA=kitti DEVICE=cuda:1 bash scripts/bash/dino/kitti.bash
 ```
 
 ## Runtime Flow
@@ -81,9 +85,9 @@ for the first record. Epoch summary records keep epoch-level timing.
 
 ## Module Configs
 
-When ReMiss is enabled, `scripts/runtime/registry.py` attaches MissBank to FCOS or Faster R-CNN. `matching.score_threshold: auto` and `matching.iou_threshold: auto` resolve matching from the detector's final post-processing config: FCOS uses `head.score_thresh` and `head.nms_thresh`, while Faster R-CNN uses `roi_head.box_score_thresh` and `roi_head.box_nms_thresh`. `modules/cfg/remiss.yaml` controls mining with `mining.type: online` or `mining.type: offline`. Online mining runs an eval-style no-grad detection pass after each optimization step. Offline mining skips per-step updates and runs one additional no-grad pass over the training loader on epochs that satisfy `mining.start_epoch` and `mining.interval_epoch`. On epochs where offline MissBank mining runs, `history_epoch.json` and `results_epoch.csv` include top-level `remiss_mining_time_sec`; the combined `history.json` and `results.csv` include the same epoch summary record. MissBank writes epoch-level summaries under `output_dir/missbank/`.
+When ReMiss is enabled, `scripts/runtime/registry.py` attaches MissBank to FCOS, Faster R-CNN, or DINO. `matching.score_threshold: auto` and `matching.iou_threshold: auto` resolve matching from the detector's final post-processing config: FCOS uses `head.score_thresh` and `head.nms_thresh`, Faster R-CNN uses `roi_head.box_score_thresh` and `roi_head.box_nms_thresh`, and DINO uses `inference.score_thresh` and `inference.nms_thresh`. `modules/cfg/remiss.yaml` controls mining with `mining.type: online` or `mining.type: offline`. Online mining runs an eval-style no-grad detection pass after each optimization step. Offline mining skips per-step updates and runs one additional no-grad pass over the training loader on epochs that satisfy `mining.start_epoch` and `mining.interval_epoch`. On epochs where offline MissBank mining runs, `history_epoch.json` and `results_epoch.csv` include top-level `remiss_mining_time_sec`; the combined `history.json` and `results.csv` include the same epoch summary record. MissBank writes epoch-level summaries under `output_dir/missbank/`.
 
-When Hard Replay is enabled for FCOS or Faster R-CNN, `scripts/runtime/data.py` replaces the normal train sampler with a mixed replay batch sampler. The replay index is refreshed at epoch start from ReMiss MissBank records. A GT is a replay target when MissBank says it is currently missed under the detector's final class/score/IoU matching thresholds, with no FN subtype split. Images containing eligible missed GTs are sampled into replay slots with priority based on missed-GT count and streak diagnostics. Replay slot samples carry `hard_replay` metadata. `replay_epochs_after_mining > 0` limits Hard Replay to the first N epochs after the latest MissBank mining epoch, while `0` leaves it unlimited. Hard Replay epoch summaries are written under `output_dir/hard-replay/` instead of being mixed into the main `results.csv`.
+When Hard Replay is enabled, `scripts/runtime/data.py` replaces the normal train sampler with a mixed replay batch sampler. The replay index is refreshed at epoch start from ReMiss MissBank records. A GT is a replay target when MissBank says it is currently missed under the detector's final class/score/IoU matching thresholds, with no FN subtype split. Images containing eligible missed GTs are sampled into replay slots with priority based on missed-GT count and streak diagnostics. Replay slot samples carry `hard_replay` metadata. `replay_epochs_after_mining > 0` limits Hard Replay to the first N epochs after the latest MissBank mining epoch, while `0` leaves it unlimited. Hard Replay epoch summaries are written under `output_dir/hard-replay/` instead of being mixed into the main `results.csv`.
 
 MissBank offline mining temporarily switches the train loader to base-only iteration, so mining still sees the base training set once rather than replay-augmented batches.
 
@@ -92,7 +96,7 @@ MissBank offline mining temporarily switches the train loader to base-only itera
 | `--remiss-config` | `modules/cfg/remiss.yaml` |
 | `--hard-replay-config` | `modules/cfg/hard_replay.yaml` |
 
-Enabled module config snapshots are persisted to `metadata/modules.yaml`.
+The default module YAML files are enabled experiment configs and include per-model `models:` override blocks. The bash baseline presets keep MissBank enabled through `scripts/bash/cfg/baseline/mb_on.yaml` but disable Hard Replay through `scripts/bash/cfg/baseline/hr_off.yaml`. Enabled module config snapshots are persisted to `metadata/modules.yaml`.
 
 ## Checkpointing
 

@@ -23,13 +23,13 @@ Replay 후보는 MissBank record에서 온다. 이미지 안에 eligible missed 
 |---|---:|
 | FCOS | yes |
 | Faster R-CNN | yes |
-| DINO | no |
+| DINO | yes |
 
 Hard Replay는 MissBank가 attach된 모델에서만 의미가 있다. MissBank가 없으면 controller는 `missing_missbank` summary를 기록하고 replay를 수행하지 않는다.
 
 ## 설정
 
-기본값은 비활성화 상태다.
+아래는 모듈을 끈 설정 예시다. 현재 저장소의 기본 실험 YAML(`modules/cfg/hard_replay.yaml`)은 활성화되어 있다.
 
 ```yaml
 enabled: false
@@ -49,6 +49,8 @@ latest_mined_epoch_only: true
 replay_epochs_after_mining: 0
 max_replays_per_gt_per_epoch: 4
 ```
+
+현재 `modules/cfg/hard_replay.yaml`의 저장소 값은 `enabled: true`, `start_epoch: 6`, `replay_ratio: 0.025`, `latest_mined_epoch_only: true`이다. DINO override는 `start_epoch: 4`를 사용한다. Bash baseline은 `scripts/bash/cfg/baseline/hr_off.yaml`로 Hard Replay만 끄고, HR ratio 실험은 `scripts/bash/cfg/hr_ratio/hr_0025.yaml`, `hr_0050.yaml`, `hr_0075.yaml`을 사용한다.
 
 | 필드 | 의미 |
 |---|---|
