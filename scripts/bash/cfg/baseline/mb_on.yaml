@@ -1,11 +1,11 @@
 enabled: true
-start_epoch: 6
+start_epoch: 5
 max_records: null
 
 mining:
   type: offline
-  start_epoch: 6
-  interval_epoch: 5
+  start_epoch: 5
+  interval_epoch: 3
 
 matching:
   score_threshold: auto
@@ -19,10 +19,10 @@ models:
   fcos: {}
   fasterrcnn: {}
   dino:
-    start_epoch: 4
+    start_epoch: 5
     mining:
-      start_epoch: 4
-      interval_epoch: 2
+      start_epoch: 5
+      interval_epoch: 3
     matching:
       score_threshold: 0.05
       iou_threshold: 0.5

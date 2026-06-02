@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any, Callable, Mapping
 
 import torch
@@ -58,6 +59,7 @@ def setup_process_group(context: DistributedContext | None) -> None:
         rank=context.rank,
         world_size=context.world_size,
         device_id=context.device,
+        timeout=timedelta(hours=1),
     )
 
 

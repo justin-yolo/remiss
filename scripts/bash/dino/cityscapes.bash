@@ -7,7 +7,7 @@ export PYTHONUNBUFFERED=1
 DATA="${DATA:-cityscapes}"
 MODEL="dino"
 MODEL_CFG="models/detection/cfg/$MODEL.yaml"
-TRAIN_CFG="scripts/bash/cfg/trainer/dino_train.yaml"
+TRAIN_CFG="scripts/bash/cfg/trainer/dino_train_bdd.yaml"
 DEVICE="${DEVICE:-cuda:0}"
 
 mkdir -p "runs/train/$DATA/$MODEL/baseline"

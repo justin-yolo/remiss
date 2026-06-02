@@ -32,9 +32,9 @@ train:
   epochs: 1000
   max_iterations: 90000
   grad_clip_norm: 1.0
-  log_interval: 100
+  log_interval: 500
   eval_every_epochs: 1
-  eval_every_iterations: 3000
+  eval_every_iterations: null
 
 checkpoint:
   dir: checkpoints

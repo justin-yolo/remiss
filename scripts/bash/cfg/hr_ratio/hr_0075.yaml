@@ -1,5 +1,5 @@
 enabled: true
-start_epoch: 6
+start_epoch: 5
 warmup_epochs: 0
 replay_ratio: 0.075
 max_replays_per_batch: 0
@@ -19,4 +19,4 @@ models:
   fcos: {}
   fasterrcnn: {}
   dino:
-    start_epoch: 4
+    start_epoch: 5
