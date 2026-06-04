@@ -8,7 +8,7 @@ DATA="${DATA:-bdd100k}"
 MODEL="fasterrcnn"
 MODEL_CFG="models/detection/cfg/$MODEL.yaml"
 TRAIN_CFG="scripts/bash/cfg/trainer/fasterrcnn_train.yaml"
-DEVICE="${DEVICE:-cuda:0}"
+DEVICE="${DEVICE:-cuda:1}"
 
 mkdir -p "runs/train/$DATA/$MODEL/baseline"
 

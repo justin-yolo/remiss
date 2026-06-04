@@ -545,6 +545,12 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
             total_samples=replay_budget_planned,
             seed_offset=17,
         )
+        if self.world_size > 1:
+            import torch.distributed as dist
+            if dist.is_initialized():
+                count_tensor = torch.tensor([len(replay_schedule)], dtype=torch.long)
+                dist.all_reduce(count_tensor, op=dist.ReduceOp.MIN)
+                replay_schedule = replay_schedule[: int(count_tensor.item())]
         if not replay_schedule:
             for batch in _chunks(base_indices, self.batch_size):
                 yield batch

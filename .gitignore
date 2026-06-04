@@ -16,4 +16,7 @@ logs
 __pycache__
 checkpoints
 
+# Claude and Serena files
 .claude
+.omc
+.serena
