@@ -20,3 +20,6 @@ checkpoints
 .claude
 .omc
 .serena
+
+latex
+docs/experiments
