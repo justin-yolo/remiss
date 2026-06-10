@@ -10,18 +10,18 @@ MODEL_CFG="models/detection/cfg/$MODEL.yaml"
 TRAIN_CFG="scripts/bash/cfg/trainer/dino_train_nuimages.yaml"
 DEVICE="${DEVICE:-cuda:0 cuda:1}"
 
-mkdir -p "runs/train/$DATA/$MODEL/baseline"
+# mkdir -p "runs/train/$DATA/$MODEL/baseline"
 
-python scripts/train.py \
-  --config "$TRAIN_CFG" \
-  --model "$MODEL_CFG" \
-  --data "$DATA" \
-  --seed 42 \
-  --device "${DEVICE}" \
-  --output-dir "runs/train/$DATA/$MODEL/baseline" \
-  --remiss-config "scripts/bash/cfg/baseline/mb_on.yaml" \
-  --hard-replay-config "scripts/bash/cfg/baseline/hr_off.yaml" \
-  2>&1 | tee -a "runs/train/$DATA/$MODEL/baseline/train.log"
+# python scripts/train.py \
+#   --config "$TRAIN_CFG" \
+#   --model "$MODEL_CFG" \
+#   --data "$DATA" \
+#   --seed 42 \
+#   --device "${DEVICE}" \
+#   --output-dir "runs/train/$DATA/$MODEL/baseline" \
+#   --remiss-config "scripts/bash/cfg/baseline/mb_on.yaml" \
+#   --hard-replay-config "scripts/bash/cfg/baseline/hr_off.yaml" \
+#   2>&1 | tee -a "runs/train/$DATA/$MODEL/baseline/train.log"
 
 mkdir -p "runs/train/$DATA/$MODEL/HR-R0025"
 
@@ -49,15 +49,15 @@ python scripts/train.py \
   --hard-replay-config "scripts/bash/cfg/hr_ratio/hr_0050.yaml" \
   2>&1 | tee -a "runs/train/$DATA/$MODEL/HR-R0050/train.log"
 
-# mkdir -p "runs/train/$DATA/$MODEL/HR-R0075"
+mkdir -p "runs/train/$DATA/$MODEL/HR-R0075"
 
-# python scripts/train.py \
-#   --config "$TRAIN_CFG" \
-#   --model "$MODEL_CFG" \
-#   --data "$DATA" \
-#   --seed 42 \
-#   --device "${DEVICE}" \
-#   --output-dir "runs/train/$DATA/$MODEL/HR-R0075" \
-#   --remiss-config "scripts/bash/cfg/hr_ratio/mb_on.yaml" \
-#   --hard-replay-config "scripts/bash/cfg/hr_ratio/hr_0075.yaml" \
-#   2>&1 | tee -a "runs/train/$DATA/$MODEL/HR-R0075/train.log"
+python scripts/train.py \
+  --config "$TRAIN_CFG" \
+  --model "$MODEL_CFG" \
+  --data "$DATA" \
+  --seed 42 \
+  --device "${DEVICE}" \
+  --output-dir "runs/train/$DATA/$MODEL/HR-R0075" \
+  --remiss-config "scripts/bash/cfg/hr_ratio/mb_on.yaml" \
+  --hard-replay-config "scripts/bash/cfg/hr_ratio/hr_0075.yaml" \
+  2>&1 | tee -a "runs/train/$DATA/$MODEL/HR-R0075/train.log"

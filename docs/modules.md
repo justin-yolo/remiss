@@ -37,7 +37,7 @@ Key concepts:
 - Source: current MissBank records from the previous mining/update state.
 - Eligibility: `is_missed`, `miss_count >= min_miss_count`, `total_seen >= min_observations`, and `last_epoch` inside `replay_recency_window`. When `latest_mined_epoch_only: true`, `last_epoch` must equal the latest `last_epoch` currently stored in MissBank records and the recency window is ignored. `replay_epochs_after_mining > 0` gates replay to the first N epochs after the latest MissBank mining epoch; `0` keeps unlimited replay.
 - Image-level replay: images containing eligible missed GTs receive replay candidates. Weight is `1 + beta * priority`, clipped by `min_image_weight` and `max_image_weight`, then raised by `temperature`.
-- Batch mixing: `MixedReplayBatchSampler` walks the base dataset once and adds replay slots according to `replay_ratio`, with optional `max_replays_per_batch`. Replay slot occurrences are marked in the returned target with `hard_replay` metadata.
+- Batch mixing: `MixedReplayBatchSampler` walks the base dataset once and adds replay slots according to `replay_ratio`, with optional `max_replays_per_batch`. In DDP, ranks synchronize the planned replay count before yielding batches so ranks with fewer local replay candidates fall back to a shared epoch length. Replay slot occurrences are marked in the returned target with `hard_replay` metadata.
 - Offline mining: MissBank mining uses base-only loader iteration so replay does not distort mining statistics.
 - Config: `modules/cfg/hard_replay.yaml`.
 

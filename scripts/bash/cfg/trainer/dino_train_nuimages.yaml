@@ -43,7 +43,7 @@ checkpoint:
   reset_optimizer_lr: false
   save_last: true
   save_best: true
-  save_every_epochs: 20
+  save_every_epochs: 3
   monitor: bbox_mAP_50_95 # for coco: bbox_mAP_50_95, for voc: voc_mAP_50
   mode: max
 

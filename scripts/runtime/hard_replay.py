@@ -486,6 +486,7 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
         self.epoch = 0
         self.base_only = False
         self._replay_index = ReplayIndex.empty(enabled=False)
+        self._synced_replay_count: int | None = None
         self._last_summary: dict[str, Any] = dict(self._replay_index.summary)
 
         if self.dataset_size < 0:
@@ -512,11 +513,33 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
     def set_replay_index(self, replay_index: ReplayIndex, *, epoch: int) -> None:
         self._replay_index = replay_index
         self.set_epoch(epoch)
+        # Eagerly synchronize the planned replay count across DDP ranks here.
+        # This method runs once per epoch on every rank (HardReplayController.refresh
+        # -> engine _refresh_hard_replay), so the all_reduce MIN is collective-safe.
+        # Caching the result keeps __len__ and __iter__ consistent without invoking
+        # a collective inside the lazy __iter__ generator.
+        local_planned = self._planned_epoch_replay_count(self._rank_base_sample_count())
+        self._synced_replay_count = self._distributed_min_int(int(local_planned))
         self._last_summary = self._summary_with_slot_plan(replay_index)
+
+    def _effective_replay_count(self) -> int:
+        """Resolve the per-epoch replay budget shared by __len__ and __iter__.
+
+        Uses the eagerly-synced cross-rank count cached in set_replay_index so the
+        batch count is identical on every DDP rank. Falls back to the rank-local
+        planned count when no sync has happened yet (e.g. set_replay_index was never
+        called, or the world_size==1 path where _distributed_min_int returns local),
+        preserving single-process behavior.
+        """
+        if self.base_only or not self._basic_replay_active():
+            return 0
+        if self._synced_replay_count is None:
+            return int(self._planned_epoch_replay_count(self._rank_base_sample_count()))
+        return int(self._synced_replay_count)
 
     def __len__(self) -> int:
         base_count = self._rank_base_sample_count()
-        replay_count = self._planned_epoch_replay_count(base_count)
+        replay_count = self._effective_replay_count()
         if replay_count <= 0:
             return int(math.ceil(base_count / float(self.batch_size)))
         return int(math.ceil((base_count + replay_count) / float(self.batch_size)))
@@ -525,9 +548,20 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
         base_indices = self._build_base_indices()
         original_base_count = len(base_indices)
         replay_budget_requested = self._epoch_replay_request(original_base_count)
-        replay_budget_planned = self._planned_epoch_replay_count(original_base_count)
+        # Use the cross-rank synced replay budget cached in set_replay_index so the
+        # batch count matches __len__ on every DDP rank. No collective is invoked in
+        # this lazy generator (the all_reduce MIN happens eagerly per epoch instead).
+        effective_replay = self._effective_replay_count()
 
-        if replay_budget_planned <= 0:
+        replay_schedule: list[int] = []
+        if effective_replay > 0:
+            replay_schedule = self._build_replay_schedule(
+                self._replay_index.image_candidates,
+                total_samples=effective_replay,
+                seed_offset=17,
+            )
+
+        if not replay_schedule:
             for batch in _chunks(base_indices, self.batch_size):
                 yield batch
             if not self.base_only:
@@ -538,29 +572,6 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
                     replay_samples=[],
                     replay_counts_per_batch=[],
                 )
-            return
-
-        replay_schedule = self._build_replay_schedule(
-            self._replay_index.image_candidates,
-            total_samples=replay_budget_planned,
-            seed_offset=17,
-        )
-        if self.world_size > 1:
-            import torch.distributed as dist
-            if dist.is_initialized():
-                count_tensor = torch.tensor([len(replay_schedule)], dtype=torch.long)
-                dist.all_reduce(count_tensor, op=dist.ReduceOp.MIN)
-                replay_schedule = replay_schedule[: int(count_tensor.item())]
-        if not replay_schedule:
-            for batch in _chunks(base_indices, self.batch_size):
-                yield batch
-            self._finalize_summary(
-                original_base_samples=original_base_count,
-                total_base_samples=len(base_indices),
-                replay_budget_requested=replay_budget_requested,
-                replay_samples=[],
-                replay_counts_per_batch=[],
-            )
             return
 
         num_batches = int(
@@ -693,9 +704,7 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
         counts = [min(base_count, per_batch_cap) for _ in range(batch_count)]
         if remainder:
             positions = list(range(batch_count))
-            random.Random(self.seed + self.epoch * 104729 + self.rank * 65537 + seed_offset).shuffle(
-                positions
-            )
+            random.Random(self.seed + self.epoch * 104729 + seed_offset).shuffle(positions)
             added = 0
             for position in positions:
                 if counts[position] >= per_batch_cap:
@@ -708,6 +717,32 @@ class MixedReplayBatchSampler(Sampler[list[Any]]):
 
     def _has_candidates(self) -> bool:
         return bool(self._replay_index.image_candidates)
+
+    def _distributed_min_int(self, value: int) -> int:
+        if self.world_size <= 1:
+            return int(value)
+
+        import torch.distributed as dist
+
+        if not dist.is_available() or not dist.is_initialized():
+            return int(value)
+
+        device = self._distributed_scalar_device(dist)
+        count_tensor = torch.tensor([int(value)], dtype=torch.long, device=device)
+        dist.all_reduce(count_tensor, op=dist.ReduceOp.MIN)
+        return int(count_tensor.cpu().item())
+
+    @staticmethod
+    def _distributed_scalar_device(dist_module: Any) -> torch.device:
+        backend = str(dist_module.get_backend()).lower()
+        if "nccl" not in backend:
+            return torch.device("cpu")
+        if not torch.cuda.is_available():
+            raise RuntimeError(
+                "Hard Replay DDP replay-count synchronization requires a CUDA tensor "
+                "when torch.distributed uses the NCCL backend."
+            )
+        return torch.device("cuda", torch.cuda.current_device())
 
     def _build_base_indices(self) -> list[int]:
         indices = list(range(self.dataset_size))

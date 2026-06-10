@@ -8,7 +8,7 @@ DATA="${DATA:-bdd100k}"
 MODEL="dino"
 MODEL_CFG="models/detection/cfg/$MODEL.yaml"
 TRAIN_CFG="scripts/bash/cfg/trainer/dino_train_bdd.yaml"
-DEVICE="${DEVICE:-cuda:1}"
+DEVICE="${DEVICE:-cuda:0 cuda:1}"
 
 mkdir -p "runs/train/$DATA/$MODEL/baseline"
 

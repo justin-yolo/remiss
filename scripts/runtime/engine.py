@@ -1123,7 +1123,7 @@ def _update_missbank_for_batch(
             device_type=device.type,
             enabled=amp and device.type == "cuda",
         ):
-            detections = model(images)
+            detections = unwrap_model(model)(images)
     finally:
         if was_training:
             model.train()
@@ -1174,7 +1174,7 @@ def _run_missbank_offline_mining(
                 device_type=device.type,
                 enabled=amp and device.type == "cuda",
             ):
-                detections = model(images)
+                detections = unwrap_model(model)(images)
 
             for missbank in missbanks:
                 _update_missbank_from_detections(
